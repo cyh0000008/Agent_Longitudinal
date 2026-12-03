@@ -190,6 +190,18 @@ def bar_value(raw: str) -> tuple[float | None, bool]:
     return float(match[2]), bool(match[1])
 
 
+def bar_scale(metric: Metric, before: float | None, after: float | None) -> float:
+    values = [abs(value) for value in (before, after) if value is not None]
+    scale = max(values + [1.0])
+    zero_event = lambda raw: bool(re.search(r"/\s*0(?:\.0*)?\s*\)", raw))
+    if before is None or after is None or not (zero_event(metric.previous) ^ zero_event(metric.current)):
+        return scale
+    other = after if zero_event(metric.previous) else before
+    criterion = re.search(r"(?:CPI|MPI)\s*[≥>]\s*(\d+(?:\.\d+)?)", metric.criterion, re.I)
+    threshold = float(criterion[1]) if criterion else 0.0
+    return max(1.0, 2 * threshold, 2 * abs(other))
+
+
 def status(raw: str) -> str:
     if "不满足" in raw or "不可" in raw:
         return "未准出"
@@ -406,7 +418,7 @@ def render_dashboard(reports: list[ReportChart], output_path: Path) -> None:
         y += summary_height
         draw.text((36, y), "重点问题与提升对比 | 蓝：上一版本  绿：当前版本", font=font, fill="#17345C")
         y += 46
-        draw.text((36, y), "筛选：相对变化≥50%且绝对差值>6，或准出状态改变；下界/零事件不判升降，各行独立刻度。", font=small, fill="#69758B")
+        draw.text((36, y), "筛选：相对变化≥50%且绝对差值>6，或准出状态改变；零事件对比用阈值或另一版的2倍定满柱，超出封顶。", font=small, fill="#69758B")
         y += 32
         group_headers: dict[int, list[tuple[str, list[Metric]]]] = {}
         ordered_metrics: list[Metric] = []
@@ -427,8 +439,7 @@ def render_dashboard(reports: list[ReportChart], output_path: Path) -> None:
             write(40, y + 108, f"标准：{metric.criterion}", 480)
             before, before_bound = bar_value(metric.previous)
             after, after_bound = bar_value(metric.current)
-            values = [v for v in (before, after) if v is not None]
-            scale = max([abs(v) for v in values] + [1])
+            scale = bar_scale(metric, before, after)
             for index, (raw, value, lower_bound, color, label) in enumerate((
                 (metric.previous, before, before_bound, "#3668B1", "旧"),
                 (metric.current, after, after_bound, "#25856A", "新"),
@@ -441,7 +452,7 @@ def render_dashboard(reports: list[ReportChart], output_path: Path) -> None:
                 if value is not None and value >= 0:
                     bar_end = 590 + min(500, max(1, value / scale * 500))
                     draw.rectangle((590, yy + 3, bar_end, yy + 24), fill=color)
-                    if lower_bound:
+                    if lower_bound or value > scale:
                         draw.polygon(((bar_end - 10, yy + 1), (bar_end, yy + 13),
                                       (bar_end - 10, yy + 26)), fill=color)
                 write(1110, yy, raw or "无基线/缺失", 430, color, lines=1)

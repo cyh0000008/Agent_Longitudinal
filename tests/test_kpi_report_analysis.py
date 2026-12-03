@@ -10,7 +10,7 @@ from openpyxl import Workbook
 
 import kpi_report_analysis as kpi
 import llm_service
-from kpi_report_charts import Metric, ReportChart, bar_value, extract_chart_reports, render_dashboard, number, significant, excluded_metric
+from kpi_report_charts import Metric, ReportChart, bar_scale, bar_value, extract_chart_reports, render_dashboard, number, significant, excluded_metric
 
 
 class KpiReportAnalysisTests(unittest.TestCase):
@@ -334,6 +334,8 @@ class KpiReportAnalysisTests(unittest.TestCase):
             Metric("MPI零Bad Case", "MPI", ">900(900/0)", "73.0(1000/14)",
                    "MPI ≥80", "可准出", "不满足准出", ""),
         ])
+        self.assertEqual(bar_scale(report.metrics[0], 100, 11), 48)
+        self.assertEqual(bar_scale(report.metrics[1], 900, 73), 160)
         bars = []
         original = ImageDraw.ImageDraw.rectangle
 
@@ -345,7 +347,10 @@ class KpiReportAnalysisTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.object(ImageDraw.ImageDraw, "rectangle", new=capture):
             render_dashboard([report], Path(folder) / "chart.png")
         self.assertEqual([width for width, color in bars if color == "#3668B1"], [500, 500])
-        self.assertTrue(all(width < 500 for width, color in bars if color == "#25856A"))
+        green_widths = [width for width, color in bars if color == "#25856A"]
+        self.assertEqual(len(green_widths), 2)
+        self.assertAlmostEqual(green_widths[0], 11 / 48 * 500)
+        self.assertAlmostEqual(green_widths[1], 73 / 160 * 500)
 
     def test_significant_change_exact_boundaries(self):
         def metric(before, after, old="可准出", new="可准出"):
