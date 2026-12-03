@@ -63,7 +63,7 @@ if (-not $SkipDependencyInstall) {
     & $Python -m pip install -r $Requirements
 }
 
-& $Python -c "import agent_skills, kpi_report_analysis, main; print('Blu Agent Python health check passed')"
+& $Python -c "import agent_skills, kpi_report_analysis, kpi_report_charts, main; print('Blu Agent Python health check passed')"
 if ($LASTEXITCODE -ne 0) { throw "Python health check failed." }
 
 if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot ".env"))) {

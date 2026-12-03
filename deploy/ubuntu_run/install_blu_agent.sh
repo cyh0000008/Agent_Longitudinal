@@ -1064,7 +1064,7 @@ if missing_files:
         print("  - missing", item)
     raise SystemExit(1)
 
-modules = ["batch_root_cause_analysis", "kpi_report_analysis", "deepseek_root_cause_analysis", "root_cause_analysis", "axle_torque_accuracy_analysis"]
+modules = ["batch_root_cause_analysis", "kpi_report_analysis", "kpi_report_charts", "deepseek_root_cause_analysis", "root_cause_analysis", "axle_torque_accuracy_analysis"]
 missing_modules = []
 for module in modules:
     try:

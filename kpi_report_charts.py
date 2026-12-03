@@ -173,6 +173,23 @@ def number(raw: str) -> float | None:
     return float(match[1]) if match else None
 
 
+def bar_value(raw: str) -> tuple[float | None, bool]:
+    """Return a drawable value and whether it is only a lower bound.
+
+    Zero-event scores remain incomparable for trend classification, but their
+    displayed score or MPI lower bound must still have a visible bar.
+    """
+    match = re.fullmatch(
+        r"\s*(>?)(-?\d+(?:\.\d+)?)\s*(?:\(\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*\))?\s*",
+        raw,
+    )
+    if not match:
+        return None, False
+    if match[3] is not None and float(match[3]) == 0 and float(match[4]) == 0:
+        return None, False
+    return float(match[2]), bool(match[1])
+
+
 def status(raw: str) -> str:
     if "不满足" in raw or "不可" in raw:
         return "未准出"
@@ -408,19 +425,25 @@ def render_dashboard(reports: list[ReportChart], output_path: Path) -> None:
                 changes.insert(0, metric.direction)
             write(40, y + 62, f"当前：{metric.current_status}" + (f" | {' / '.join(changes)}" if report.previous_version else ""), 480, colors[status(metric.current_status)])
             write(40, y + 108, f"标准：{metric.criterion}", 480)
-            before, after = number(metric.previous), number(metric.current)
+            before, before_bound = bar_value(metric.previous)
+            after, after_bound = bar_value(metric.current)
             values = [v for v in (before, after) if v is not None]
             scale = max([abs(v) for v in values] + [1])
-            for index, (raw, value, color, label) in enumerate((
-                (metric.previous, before, "#3668B1", "旧"),
-                (metric.current, after, "#25856A", "新"),
+            for index, (raw, value, lower_bound, color, label) in enumerate((
+                (metric.previous, before, before_bound, "#3668B1", "旧"),
+                (metric.current, after, after_bound, "#25856A", "新"),
             )):
                 if label == "旧" and not report.previous_version:
                     continue
                 yy = y + 15 + index * 48
                 draw.text((550, yy), label, font=small, fill=color)
+                draw.rectangle((590, yy + 3, 1090, yy + 24), fill="#E8EDF3")
                 if value is not None and value >= 0:
-                    draw.rectangle((590, yy + 3, 590 + max(1, value / scale * 500), yy + 24), fill=color)
+                    bar_end = 590 + min(500, max(1, value / scale * 500))
+                    draw.rectangle((590, yy + 3, bar_end, yy + 24), fill=color)
+                    if lower_bound:
+                        draw.polygon(((bar_end - 10, yy + 1), (bar_end, yy + 13),
+                                      (bar_end - 10, yy + 26)), fill=color)
                 write(1110, yy, raw or "无基线/缺失", 430, color, lines=1)
             write(550, y + 117, f"上一版：{metric.previous_status or '无基线'}", 980)
             y += 186

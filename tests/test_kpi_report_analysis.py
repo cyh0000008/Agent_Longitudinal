@@ -10,7 +10,7 @@ from openpyxl import Workbook
 
 import kpi_report_analysis as kpi
 import llm_service
-from kpi_report_charts import Metric, ReportChart, extract_chart_reports, render_dashboard, number, significant, excluded_metric
+from kpi_report_charts import Metric, ReportChart, bar_value, extract_chart_reports, render_dashboard, number, significant, excluded_metric
 
 
 class KpiReportAnalysisTests(unittest.TestCase):
@@ -321,6 +321,31 @@ class KpiReportAnalysisTests(unittest.TestCase):
         self.assertIsNone(number(">900(900/0)"))
         self.assertIsNone(number("\\"))
         self.assertEqual(number("0(100/100)"), 0)
+
+    def test_zero_event_cpi_and_mpi_have_visible_bars(self):
+        from PIL import ImageDraw
+
+        self.assertEqual(bar_value("100.0(2/0)"), (100.0, False))
+        self.assertEqual(bar_value(">900(900/0)"), (900.0, True))
+        self.assertEqual(bar_value("100.0(0/0)"), (None, False))
+        report = ReportChart("synthetic", "old", "new", [
+            Metric("CPI零Bad Case", "CPI", "100.0(2/0)", "11.0(22/2)",
+                   "CPI ≥24", "可准出", "不满足准出", ""),
+            Metric("MPI零Bad Case", "MPI", ">900(900/0)", "73.0(1000/14)",
+                   "MPI ≥80", "可准出", "不满足准出", ""),
+        ])
+        bars = []
+        original = ImageDraw.ImageDraw.rectangle
+
+        def capture(draw, xy, *args, **kwargs):
+            if xy[0] == 590 and kwargs.get("fill") in {"#3668B1", "#25856A"}:
+                bars.append((xy[2] - xy[0], kwargs["fill"]))
+            return original(draw, xy, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(ImageDraw.ImageDraw, "rectangle", new=capture):
+            render_dashboard([report], Path(folder) / "chart.png")
+        self.assertEqual([width for width, color in bars if color == "#3668B1"], [500, 500])
+        self.assertTrue(all(width < 500 for width, color in bars if color == "#25856A"))
 
     def test_significant_change_exact_boundaries(self):
         def metric(before, after, old="可准出", new="可准出"):
